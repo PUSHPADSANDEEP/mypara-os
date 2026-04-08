@@ -1,0 +1,71 @@
+{
+  "name": "mypara-os",
+  "version": "1.0.2",
+  "description": "Internal CompanyOS Admin Desktop App",
+  "author": "MyPara Academy Pvt Ltd",
+  "main": "electron/main.js",
+
+  "scripts": {
+  "dist:clean": "rimraf release",
+  "dist:win": "cross-env NODE_ENV=production electron-builder -w --publish always"
+  },
+
+  "devDependencies": {
+    "cross-env": "^7.0.3",
+    "electron": "^30.0.0",
+    "electron-builder": "^24.13.3",
+    "rimraf": "^5.0.5"
+  },
+
+  "dependencies": {
+    "electron-log": "^5.4.3",
+    "electron-updater": "^6.8.3"
+  },
+
+  "build": {
+    "appId": "com.companyos.desktop",
+    "productName": "MyPara Academy",
+
+    "directories": {
+      "output": "release"
+    },
+
+    "asar": true,
+
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+
+    "extraMetadata": {
+      "main": "electron/main.js"
+    },
+
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "MyParaOS-Setup-${version}.exe"
+    },
+
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    },
+
+    "publish": {
+      "provider": "github",
+      "owner": "PUSHPADSANDEEP",
+      "repo": "mypara-os"
+    }
+  }
+}
