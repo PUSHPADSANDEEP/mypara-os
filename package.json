@@ -1,13 +1,15 @@
 {
   "name": "mypara-os",
-  "version": "1.0.2",
+  "version": "1.0.12",
   "description": "Internal CompanyOS Admin Desktop App",
   "author": "MyPara Academy Pvt Ltd",
   "main": "electron/main.js",
 
   "scripts": {
-  "dist:clean": "rimraf release",
-  "dist:win": "cross-env NODE_ENV=production electron-builder -w --publish always"
+    "dist:clean": "rimraf release",
+    "build:html-to-word": "powershell -ExecutionPolicy Bypass -File services/html-to-word/build-exe.ps1",
+    "dist:win": "npm run build:html-to-word && cross-env NODE_ENV=production electron-builder -w --publish always",
+    "dist:win:skip-python": "cross-env NODE_ENV=production electron-builder -w --publish always"
   },
 
   "devDependencies": {
@@ -36,6 +38,16 @@
       "dist/**",
       "electron/**",
       "package.json"
+    ],
+
+    "extraResources": [
+      {
+        "from": "services/html-to-word/dist/html-to-word",
+        "to": "services/html-to-word",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
 
     "extraMetadata": {

@@ -2,7 +2,12 @@
 node_modules/
 
 # Frontend / Electron packager output (keep source; ignore generated bundles)
-dist/
+/dist/
+
+# html-to-word PyInstaller output
+services/html-to-word/dist/
+services/html-to-word/build/
+services/html-to-word/*.spec
 
 # electron-builder output
 release/

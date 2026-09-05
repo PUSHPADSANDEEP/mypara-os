@@ -1,6 +1,9 @@
 const { app, BrowserWindow, Menu, dialog, screen } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const log = require('electron-log');
+const { spawn } = require('child_process');
+const fs = require('fs');
+const http = require('http');
 const path = require('path');
 
 let mainWindow;
@@ -9,6 +12,188 @@ let isFullScreenMode = false;
 let progressWindow = null;
 /** @type {boolean} True while an update payload is being fetched / installed (UI guard). */
 let updateDownloadActive = false;
+
+/* ---------------- HTML → WORD LOCAL SERVICE (Windows + MS Word) ---------------- */
+
+const HTML_TO_WORD_PORT = 8082;
+const HTML_TO_WORD_HOST = '127.0.0.1';
+
+/** @type {import('child_process').ChildProcess | null} */
+let htmlToWordProc = null;
+let htmlToWordStartedByUs = false;
+
+function htmlToWordServiceDir() {
+  // Packaged: resources/services/html-to-word (extraResources)
+  // Dev: <project>/services/html-to-word
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'services', 'html-to-word');
+  }
+  return path.join(__dirname, '..', 'services', 'html-to-word');
+}
+
+function probeHtmlToWordHealth(timeoutMs = 800) {
+  return new Promise((resolve) => {
+    const req = http.get(
+      {
+        host: HTML_TO_WORD_HOST,
+        port: HTML_TO_WORD_PORT,
+        path: '/health',
+        timeout: timeoutMs,
+      },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode >= 200 && res.statusCode < 500);
+      },
+    );
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+function attachHtmlToWordLogs(proc) {
+  const write = (chunk) => {
+    const text = String(chunk || '').trim();
+    if (text) log.info(`[html-to-word] ${text}`);
+  };
+  proc.stdout?.on('data', write);
+  proc.stderr?.on('data', write);
+  proc.on('error', (err) => {
+    log.error('[html-to-word] failed to start:', err.message);
+  });
+  proc.on('exit', (code, signal) => {
+    log.info(`[html-to-word] exited code=${code} signal=${signal}`);
+    if (htmlToWordProc === proc) {
+      htmlToWordProc = null;
+      htmlToWordStartedByUs = false;
+    }
+  });
+}
+
+async function startHtmlToWordService() {
+  if (process.platform !== 'win32') {
+    log.info('[html-to-word] skipped (Windows + Microsoft Word only)');
+    return;
+  }
+
+  if (await probeHtmlToWordHealth()) {
+    log.info(`[html-to-word] already running on ${HTML_TO_WORD_HOST}:${HTML_TO_WORD_PORT}`);
+    return;
+  }
+
+  const serviceDir = htmlToWordServiceDir();
+  const appPy = path.join(serviceDir, 'app.py');
+  const bundledExe = path.join(serviceDir, 'html-to-word.exe');
+
+  if (!fs.existsSync(serviceDir)) {
+    log.error(`[html-to-word] service folder missing: ${serviceDir}`);
+    return;
+  }
+
+  const env = {
+    ...process.env,
+    PORT: String(HTML_TO_WORD_PORT),
+    PYTHONUNBUFFERED: '1',
+  };
+
+  /** @type {import('child_process').ChildProcess | null} */
+  let proc = null;
+
+  if (fs.existsSync(bundledExe)) {
+    log.info(`[html-to-word] starting bundled exe: ${bundledExe}`);
+    proc = spawn(bundledExe, [], {
+      cwd: serviceDir,
+      env,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } else if (fs.existsSync(appPy)) {
+    const candidates = [
+      { cmd: 'py', args: ['-3', 'app.py'] },
+      { cmd: 'python', args: ['app.py'] },
+      { cmd: 'python3', args: ['app.py'] },
+    ];
+    for (const { cmd, args } of candidates) {
+      log.info(`[html-to-word] trying: ${cmd} ${args.join(' ')} (cwd=${serviceDir})`);
+      try {
+        proc = spawn(cmd, args, {
+          cwd: serviceDir,
+          env,
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        const earlyFail = await new Promise((resolve) => {
+          const onError = (err) => resolve(err);
+          const onSpawn = () => resolve(null);
+          proc.once('error', onError);
+          proc.once('spawn', onSpawn);
+          setTimeout(() => resolve(null), 400);
+        });
+        if (earlyFail) {
+          log.warn(`[html-to-word] ${cmd} unavailable: ${earlyFail.message}`);
+          proc = null;
+          continue;
+        }
+        break;
+      } catch (err) {
+        log.warn(`[html-to-word] ${cmd} spawn threw: ${err && err.message ? err.message : err}`);
+        proc = null;
+      }
+    }
+  } else {
+    log.error(`[html-to-word] neither app.py nor html-to-word.exe found in ${serviceDir}`);
+    return;
+  }
+
+  if (!proc) {
+    log.error(
+      '[html-to-word] could not start — package html-to-word.exe (npm run build:html-to-word) or install Python 3 + pip deps',
+    );
+    return;
+  }
+
+  htmlToWordProc = proc;
+  htmlToWordStartedByUs = true;
+  attachHtmlToWordLogs(proc);
+
+  for (let i = 0; i < 20; i += 1) {
+    await new Promise((r) => setTimeout(r, 250));
+    if (await probeHtmlToWordHealth(500)) {
+      log.info(`[html-to-word] ready on http://${HTML_TO_WORD_HOST}:${HTML_TO_WORD_PORT}`);
+      return;
+    }
+    if (!htmlToWordProc) return;
+  }
+  log.warn('[html-to-word] started but /health not ready yet (check Word / pip deps)');
+}
+
+function stopHtmlToWordService() {
+  if (!htmlToWordStartedByUs || !htmlToWordProc) return;
+
+  const proc = htmlToWordProc;
+  const pid = proc.pid;
+  htmlToWordProc = null;
+  htmlToWordStartedByUs = false;
+
+  if (!pid) return;
+
+  if (process.platform === 'win32') {
+    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
+      windowsHide: true,
+      stdio: 'ignore',
+    });
+    log.info(`[html-to-word] stopped pid=${pid}`);
+    return;
+  }
+
+  try {
+    proc.kill('SIGTERM');
+  } catch {
+    // ignore
+  }
+}
 
 /* ---------------- SINGLE INSTANCE ---------------- */
 const gotTheLock = app.requestSingleInstanceLock();
@@ -478,13 +663,19 @@ function runUpdateCheck() {
 
 /* ---------------- APP READY ---------------- */
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   configureAutoUpdater();
+  await startHtmlToWordService();
   createWindow();
   runUpdateCheck();
 });
 
+app.on('before-quit', () => {
+  stopHtmlToWordService();
+});
+
 app.on('window-all-closed', () => {
+  stopHtmlToWordService();
   if (process.platform !== 'darwin') {
     app.quit();
   }
