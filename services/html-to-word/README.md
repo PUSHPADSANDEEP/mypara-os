@@ -1,6 +1,8 @@
 # HTML → Word (DOCX) — bundled with Electron
 
-Windows + Microsoft Word COM. Electron auto-starts this on launch (`127.0.0.1:8082`).
+Windows + Microsoft Word COM. Electron auto-starts this on launch (`127.0.0.1:8082`) and stops it on quit.
+
+Full desktop build / publish steps: [root README](../../README.md).
 
 ## Other PCs (no Python)
 
