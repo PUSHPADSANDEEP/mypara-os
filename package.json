@@ -1,45 +1,37 @@
 {
   "name": "mypara-os",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Internal CompanyOS Admin Desktop App",
   "author": "MyPara Academy Pvt Ltd",
   "main": "electron/main.js",
-
   "scripts": {
     "dist:clean": "rimraf release",
     "build:html-to-word": "powershell -ExecutionPolicy Bypass -File services/html-to-word/build-exe.ps1",
     "dist:win": "npm run build:html-to-word && cross-env NODE_ENV=production electron-builder -w --publish always",
     "dist:win:skip-python": "cross-env NODE_ENV=production electron-builder -w --publish always"
   },
-
   "devDependencies": {
     "cross-env": "^7.0.3",
     "electron": "^30.0.0",
     "electron-builder": "^24.13.3",
     "rimraf": "^5.0.5"
   },
-
   "dependencies": {
     "electron-log": "^5.4.3",
     "electron-updater": "^6.8.3"
   },
-
   "build": {
     "appId": "com.companyos.desktop",
     "productName": "MyPara Academy",
-
     "directories": {
       "output": "release"
     },
-
     "asar": true,
-
     "files": [
       "dist/**",
       "electron/**",
       "package.json"
     ],
-
     "extraResources": [
       {
         "from": "services/html-to-word/dist/html-to-word",
@@ -49,22 +41,21 @@
         ]
       }
     ],
-
     "extraMetadata": {
       "main": "electron/main.js"
     },
-
     "win": {
       "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "artifactName": "MyParaOS-Setup-${version}.exe"
     },
-
     "nsis": {
       "oneClick": false,
       "perMachine": true,
@@ -73,7 +64,6 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     },
-
     "publish": {
       "provider": "github",
       "owner": "PUSHPADSANDEEP",
