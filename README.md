@@ -4,7 +4,7 @@ Windows desktop app for the MyPara Academy founder-admin UI. This repo is the **
 
 Latest installer: [Releases](https://github.com/PUSHPADSANDEEP/mypara-os/releases)
 
-Current version: **1.0.14** (`MyParaOS-Setup-1.0.14.exe`)
+Current version: **1.0.15** (`MyParaOS-Setup-1.0.15.exe`)
 
 ## How the pieces fit
 
