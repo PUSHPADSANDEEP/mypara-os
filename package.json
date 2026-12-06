@@ -1,6 +1,6 @@
 {
   "name": "mypara-os",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "Internal CompanyOS Admin Desktop App",
   "author": "MyPara Academy Pvt Ltd",
   "main": "electron/main.js",
